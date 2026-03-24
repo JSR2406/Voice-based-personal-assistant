@@ -126,6 +126,16 @@ ALIASES = {
     "youtube music":          "open youtube music",
     "yt music":               "open youtube music",
     "open yt music":          "open youtube music",
+
+    # Antigravity (fix typos)
+    "anitgraivty":            "open antigravity",
+    "open anitgraivty":       "open antigravity",
+    "anti gravity":           "open antigravity",
+    "open anti gravity":      "open antigravity",
+    "close anitgraivty":      "close antigravity",
+    "close anti gravity":     "close antigravity",
+    "stop antigravity":       "stop",
+    "stop anti gravity":      "stop",
 }
 
 APPS = {
@@ -384,7 +394,7 @@ def handle_command(text: str) -> bool:
     print("Command:", text)
 
     # ----- Exit -----
-    if text in ("exit", "quit", "stop") or "stop listening" in text or "exit now" in text:
+    if text in ("exit", "quit", "stop", "close antigravity assistant") or "stop listening" in text or "exit now" in text:
         print("Exiting on request.")
         return False
 
@@ -475,19 +485,31 @@ def handle_command(text: str) -> bool:
 
     # ----- Antigravity (web, app, workflow) -----
     elif "open antigravity website" in text or "open antigravity web" in text:
+        print("Opening Antigravity Website...")
         open_site("antigravity")
     elif "open antigravity app" in text or "start antigravity app" in text:
+        print("Starting Antigravity Desktop App...")
         open_app_by_path(APPS["antigravity"])
     elif "open antigravity" in text:
+        print("Initializing Antigravity...")
         try:
             open_app_by_path(APPS["antigravity"])
         except Exception:
             open_site("antigravity")
+    elif "close antigravity" in text:
+        print("Closing Antigravity...")
+        # Try closing both app and tab
+        close_current_window()
+        time.sleep(0.1)
+        close_current_tab()
     elif "reload antigravity" in text or "refresh antigravity" in text:
+        print("Reloading Antigravity...")
         antigravity_reload()
     elif "open antigravity in new tab" in text:
+        print("Opening Antigravity in new tab...")
         antigravity_new_tab()
     elif "start antigravity workflow" in text:
+        print("Starting Antigravity workflow...")
         start_antigravity_workflow()
 
     # ----- Play commands (YouTube / YouTube Music) -----
@@ -567,8 +589,6 @@ def handle_command(text: str) -> bool:
     elif "close chatgpt" in text or "close chat gpt" in text:
         close_current_tab()
     elif "close notebook l m" in text or "close notebooklm" in text:
-        close_current_tab()
-    elif "close antigravity" in text:
         close_current_tab()
     elif "close youtube music" in text:
         close_current_tab()
