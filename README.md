@@ -62,3 +62,16 @@ Edit the top section of `commands.py` to set your own paths:
 - Windows 11
 - Working microphone
 - Internet connection (Google Speech API)
+
+## Engineering review
+
+| Implementation area | Code or documentation |
+| --- | --- |
+| Assistant entry | [`main.py`](main.py) |
+| Voice input | [`recognizer.py`](recognizer.py) |
+| Desktop command mapping | [`commands.py`](commands.py) |
+| Windows launcher | [`run_assistant.bat`](run_assistant.bat) |
+
+Use an isolated local workspace and review recognized commands before allowing actions. Document microphone and OS assumptions.
+
+For code review, open a scoped [issue](https://github.com/JSR2406/Voice-based-personal-assistant/issues) or [pull request](https://github.com/JSR2406/Voice-based-personal-assistant/pulls) with a reproducible case and the relevant verification result.
