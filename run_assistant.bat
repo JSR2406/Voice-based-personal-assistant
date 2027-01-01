@@ -1,18 +1,9 @@
 @echo off
-:: Run as Administrator (required for global keyboard hotkeys)
-net session >nul 2>&1
-if %errorLevel% neq 0 (
-    echo Requesting Administrator privileges...
-    powershell -Command "Start-Process '%~f0' -Verb RunAs"
-    exit /b
+:: Standard-user launcher. Never self-elevates or runs PowerShell.
+cd /d "%~dp0"
+if not exist "venv\Scripts\activate.bat" (
+    echo Set up the virtual environment as described in README.md.
+    exit /b 1
 )
-
-cd /d "C:\Users\Janmejay Singh\Desktop\CODING\voice automation"
-call venv\Scripts\activate.bat
-echo.
-echo Starting Voice Automation System...
-echo.
-python main.py
-echo.
-echo Session ended.
-pause
+call "venv\Scripts\activate.bat"
+python main.py %*

@@ -1,99 +1,104 @@
-"""
-Voice Automation – Main entrypoint.
-Runs hotkey-controlled loop that listens and routes commands.
-Single-instance lock prevents duplicate processes.
-"""
-
-import time
-import sys
+"""Local, one-shot voice assistant. Typed mode is private by default."""
+import argparse
+from pathlib import Path
 import os
-import msvcrt
+import sys
 
-try:
-    import keyboard
-except ImportError:
-    print("[ERROR] 'keyboard' package not found. Run: pip install keyboard")
-    sys.exit(1)
-
-from recognizer import listen_once
 from commands import handle_command
+from recognizer import listen_once
 
-# ── Single-instance lock ──────────────────────────────────────────────────────
-LOCK_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".voice_lock")
+LOCK_FILE = Path(__file__).resolve().parent / ".voice_lock"
+
 
 def acquire_lock():
-    """Open (or create) a lock file and lock it exclusively. Returns the file handle."""
-    fh = open(LOCK_FILE, "w")
+    # Windows only: never request elevation or install global keyboard hooks.
+    if os.name != "nt":
+        return None
+    import msvcrt
     try:
+        fh = LOCK_FILE.open("a+b")
+    except OSError:
+        return None
+    try:
+        fh.seek(0, os.SEEK_END)
+        if fh.tell() == 0:
+            fh.write(b"0")
+            fh.flush()
+        fh.seek(0)
         msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
     except OSError:
         fh.close()
         return None
     return fh
 
+
 def release_lock(fh):
+    import msvcrt
     try:
+        fh.seek(0)
         msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
     except OSError:
         pass
-    fh.close()
-    try:
-        os.remove(LOCK_FILE)
-    except OSError:
-        pass
-
-# ── Listening state ───────────────────────────────────────────────────────────
-listening = False
-
-def toggle_listening():
-    global listening
-    listening = not listening
-    state = "ON  🎤" if listening else "OFF 🔇"
-    print(f"\n[Voice Assistant] Listening: {state}")
-
-# ── Main ──────────────────────────────────────────────────────────────────────
-def main():
-    lock_handle = acquire_lock()
-    if lock_handle is None:
-        print("[ERROR] Another instance of Voice Assistant is already running.")
-        print("        Close the existing window first, then try again.")
-        input("Press Enter to exit...")
-        sys.exit(1)
-
-    try:
-        keyboard.add_hotkey("ctrl+shift+v", toggle_listening)
-    except Exception as e:
-        print(f"[ERROR] Could not register hotkey: {e}")
-        print("        Try running this script as Administrator.")
-        release_lock(lock_handle)
-        sys.exit(1)
-
-    print("=" * 45)
-    print("   Voice Automation System - Ready")
-    print("=" * 45)
-    print("  Ctrl+Shift+V  →  Toggle listening ON/OFF")
-    print("  Say 'exit' or 'quit' to stop the loop.")
-    print("=" * 45)
-    print()
-
-    try:
-        while True:
-            if not listening:
-                time.sleep(0.2)
-                continue
-
-            text = listen_once("Say a command...")
-            if text is None:
-                continue
-
-            if not handle_command(text):
-                print("\n[Voice Assistant] Goodbye!")
-                break
-    except KeyboardInterrupt:
-        print("\n[Voice Assistant] Interrupted (Ctrl+C).")
     finally:
-        keyboard.unhook_all_hotkeys()
-        release_lock(lock_handle)
+        fh.close()
+    # Keep lock inode stable so concurrent start/stop cannot bypass the lock.
+
+
+def run_loop(*, cloud_requested=False, read=input, output=print,
+             listener=listen_once, router=handle_command, executor=None):
+    cloud_consent = False
+    output("Voice Automation: typed mode by default; no microphone or speech provider.")
+    try:
+        if cloud_requested:
+            output("Optional cloud speech: a short audio clip is sent to Google's recognition service. "
+                   "The app does not save audio/transcripts. Provider retention is not controlled by this app.")
+            cloud_consent = read("Type ENABLE CLOUD SPEECH to opt in for this session: ") == "ENABLE CLOUD SPEECH"
+            if cloud_consent:
+                output("Cloud speech enabled for this session: type /mic to record one short command. "
+                       "No background or continuous listening. Type /private to disable cloud speech.")
+            else:
+                output("Cloud speech not enabled.")
+        while True:
+            text = read("Command (type help or exit): ").strip()
+            if text.lower() == "/private":
+                cloud_consent = False
+                output("Cloud speech off.")
+                continue
+            if text.lower() == "/mic":
+                if not cloud_consent:
+                    output("Microphone disabled; use typed mode.")
+                    continue
+                text = listener("Recording one short command now…", cloud_consent=True,
+                                active=lambda: cloud_consent, output=output)
+                if not text:
+                    continue
+            # Separate typed confirmation; the microphone is closed before
+            # every action, so audio cannot approve a command.
+            if not router(text, executor=executor, confirm_reader=read, output=output):
+                break
+    except (KeyboardInterrupt, EOFError):
+        output("Assistant stopped; no pending command executed.")
+    finally:
+        cloud_consent = False
+
+
+def main():
+    cli = argparse.ArgumentParser(description="Local typed/opt-in one-shot cloud speech assistant")
+    cli.add_argument("--cloud-speech", action="store_true", help="Offer explicit consent to Google speech for this session.")
+    args = cli.parse_args()
+    if os.name != "nt":
+        print("This desktop launcher requires Windows; offline tests work on other platforms.")
+        return 1
+    lock = acquire_lock()
+    if lock is None:
+        print("Assistant already running or lock unavailable. Do not run as administrator.")
+        return 1
+    try:
+        run_loop(cloud_requested=args.cloud_speech)
+    finally:
+        release_lock(lock)
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
